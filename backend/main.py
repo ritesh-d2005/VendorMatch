@@ -1,6 +1,7 @@
 
 from fastapi import FastAPI
-
+from fastapi import UploadFile, File, HTTPException
+from backend.extraction.pdf_loader import extract_text_from_pdf
 app = FastAPI(
     title="VendorMatch API",
     description="AI-powered Procurement Intelligence System",
@@ -20,4 +21,52 @@ def home():
 def health_check():
     return {
         "status": "healthy"
+    }
+
+@app.post("/upload")
+async def upload_quotations(
+    files: list[UploadFile] = File(...)
+):
+    results = []
+
+    for file in files:
+
+        if not file.filename.lower().endswith(".pdf"):
+            results.append({
+                "filename": file.filename,
+                "status": "failed",
+                "error": "Only PDF files are supported"
+            })
+            continue
+
+        try:
+            pdf_bytes = await file.read()
+
+            if len(pdf_bytes) > 50 * 1024 * 1024:
+                raise ValueError("File exceeds 50 MB limit")
+
+            extracted_data = extract_text_from_pdf(
+                pdf_bytes
+            )
+
+            results.append({
+                "filename": file.filename,
+                "status": "success",
+                "total_pages": extracted_data["total_pages"],
+                "extracted_text": extracted_data["full_text"]
+            })
+
+        except Exception as e:
+            results.append({
+                "filename": file.filename,
+                "status": "failed",
+                "error": str(e)
+            })
+
+        finally:
+            await file.close()
+
+    return {
+        "total_files": len(files),
+        "results": results
     }
