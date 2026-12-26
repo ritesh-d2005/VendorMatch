@@ -1,43 +1,43 @@
-
 import fitz
+from langchain_core.documents import Document
 
 
-def extract_text_from_pdf(pdf_bytes: bytes):
-    """
-    Extract text from every page of a PDF.
-    """
+def extract_documents_from_pdf(
+    pdf_bytes: bytes,
+    filename: str
+) -> list[Document]:
 
-    document = fitz.open(
+    pdf = fitz.open(
         stream=pdf_bytes,
         filetype="pdf"
     )
 
-    extracted_pages = []
+    documents = []
 
     try:
-        for page_number, page in enumerate(document, start=1):
+        for page_number, page in enumerate(pdf, start=1):
 
-            text = page.get_text("text")
+            text = page.get_text("text").strip()
 
-            extracted_pages.append({
-                "page_number": page_number,
-                "text": text.strip()
-            })
+            if not text:
+                continue
 
-        full_text = "\n".join(
-            page["text"] for page in extracted_pages
-        )
+            document = Document(
+                page_content=text,
+                metadata={
+                    "source": filename,
+                    "page": page_number
+                }
+            )
 
-        if not full_text.strip():
+            documents.append(document)
+
+        if not documents:
             raise ValueError(
                 "No extractable text found in PDF"
             )
 
-        return {
-            "total_pages": len(document),
-            "full_text": full_text,
-            "pages": extracted_pages
-        }
+        return documents
 
     finally:
-        document.close()
+        pdf.close()
